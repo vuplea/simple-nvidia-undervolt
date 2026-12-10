@@ -21,6 +21,9 @@ internal static class NvApi
     private const uint ID_Unload = 0xD22BDD7E;
     private const uint ID_GetErrorMessage = 0x6C2D048C;
     private const uint ID_EnumPhysicalGPUs = 0xE5AC921F;
+    /// <summary>Physical GPUs in TCC mode are not returned by EnumPhysicalGPUs; this is their own
+    /// enumerator (introduced in NVAPI release 80). Missing on old drivers, so it is optional.</summary>
+    private const uint ID_EnumTCCPhysicalGPUs = 0xD9930B07;
     private const uint ID_GPU_GetFullName = 0xCEEE8E9F;
     private const uint ID_GPU_GetPCIIdentifiers = 0x2DDFB66E;
 
@@ -142,7 +145,27 @@ internal static class NvApi
         var handles = new IntPtr[NVAPI_MAX_PHYSICAL_GPUS];
         Check(GetDelegate<EnumPhysicalGpusDelegate>(ID_EnumPhysicalGPUs)(handles, out int count),
             "NvAPI_EnumPhysicalGPUs");
-        return handles.Take(count).ToArray();
+
+        var all = new List<IntPtr>(handles.Take(count));
+
+        // TCC-mode GPUs (compute-only, no display - e.g. a mining card or a Tesla) are deliberately
+        // excluded from EnumPhysicalGPUs. They have their own enumerator, and without this second
+        // call a machine whose tuning target runs in TCC mode reports "1 NVIDIA GPU" and silently
+        // tunes the wrong card. Graphics handles stay first, so existing --gpu indexes are stable.
+        try
+        {
+            var tccHandles = new IntPtr[NVAPI_MAX_PHYSICAL_GPUS];
+            if (GetDelegate<EnumPhysicalGpusDelegate>(ID_EnumTCCPhysicalGPUs)(tccHandles, out int tccCount) == 0)
+            {
+                all.AddRange(tccHandles.Take(tccCount));
+            }
+        }
+        catch (CliError)
+        {
+            // An old driver without the TCC enumerator: the graphics list is all there is.
+        }
+
+        return all.ToArray();
     }
 
     private static string GetFullName(IntPtr gpu)
