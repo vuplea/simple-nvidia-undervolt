@@ -21,6 +21,7 @@ internal static class NvApi
     private const uint ID_Unload = 0xD22BDD7E;
     private const uint ID_GetErrorMessage = 0x6C2D048C;
     private const uint ID_EnumPhysicalGPUs = 0xE5AC921F;
+    private const uint ID_EnumTCCPhysicalGPUs = 0xD9930B07;
     private const uint ID_GPU_GetFullName = 0xCEEE8E9F;
     private const uint ID_GPU_GetPCIIdentifiers = 0x2DDFB66E;
 
@@ -58,6 +59,10 @@ internal static class NvApi
 
     private const int NVAPI_MAX_PHYSICAL_GPUS = 64;
     private const int NVAPI_SHORT_STRING_MAX = 64;
+
+    /// <summary>Documented for NvAPI_EnumPhysicalGPUs as "No NVIDIA GPU driving a display was found" -
+    /// reported from a machine whose NVIDIA cards are all in TCC mode, so not a failure by itself.</summary>
+    private const int NVAPI_NVIDIA_DEVICE_NOT_FOUND = -6;
 
     public const uint CLOCK_DOMAIN_GRAPHICS = 0;
     public const uint CLOCK_DOMAIN_MEMORY = 4;
@@ -137,11 +142,32 @@ internal static class NvApi
         }
     }
 
+    /// <summary>Every NVIDIA GPU: the graphics (WDDM) ones, then the compute-only (TCC) ones, which
+    /// NVAPI lists separately - so a graphics GPU's index doesn't depend on the TCC cards.</summary>
     public static IntPtr[] EnumeratePhysicalGpus()
     {
+        IntPtr[] graphics = EnumerateGpus(ID_EnumPhysicalGPUs, "NvAPI_EnumPhysicalGPUs");
+        try
+        {
+            return graphics.Concat(EnumerateGpus(ID_EnumTCCPhysicalGPUs, "NvAPI_EnumTCCPhysicalGPUs")).ToArray();
+        }
+        catch (CliError)
+        {
+            // The TCC list only adds GPUs: a driver that can't give it still serves the graphics ones.
+            return graphics;
+        }
+    }
+
+    private static IntPtr[] EnumerateGpus(uint functionId, string action)
+    {
         var handles = new IntPtr[NVAPI_MAX_PHYSICAL_GPUS];
-        Check(GetDelegate<EnumPhysicalGpusDelegate>(ID_EnumPhysicalGPUs)(handles, out int count),
-            "NvAPI_EnumPhysicalGPUs");
+        int status = GetDelegate<EnumPhysicalGpusDelegate>(functionId)(handles, out int count);
+        if (status == NVAPI_NVIDIA_DEVICE_NOT_FOUND)
+        {
+            return Array.Empty<IntPtr>();
+        }
+
+        Check(status, action);
         return handles.Take(count).ToArray();
     }
 

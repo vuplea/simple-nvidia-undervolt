@@ -109,7 +109,8 @@ so you are aware. Pass `--no-persist` to skip persistence.
 ### Multiple GPUs
 
 Commands act on GPU 0 (the first NVIDIA GPU the driver enumerates) unless `--gpu <index>` picks
-another; `status` shows each card's index. `--gpu all` runs the command on every GPU in turn — the
+another; `status` shows each card's index. Cards in compute-only (TCC) mode are indexed after the
+graphics ones. `--gpu all` runs the command on every GPU in turn — the
 same request planned from each card's own stock curve, so identical cards get the same tuning
 without sharing one card's offsets. Persisted tunings and reference curves are kept per GPU, and
 the logon task re-applies every GPU's persisted tuning; `clear` removes the selected GPU's, and the
