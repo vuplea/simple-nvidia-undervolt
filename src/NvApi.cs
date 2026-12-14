@@ -151,7 +151,7 @@ internal static class NvApi
         {
             return graphics.Concat(EnumerateGpus(ID_EnumTCCPhysicalGPUs, "NvAPI_EnumTCCPhysicalGPUs")).ToArray();
         }
-        catch (CliError)
+        catch (CliError) when (graphics.Length > 0)
         {
             // The TCC list only adds GPUs: a driver that can't give it still serves the graphics ones.
             return graphics;
