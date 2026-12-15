@@ -139,10 +139,10 @@ internal static class Cli
             case "status": return RunStatusCommand(args);
             case "snapshot": return RunGpuCommand(args, Diagnostics.Snapshot);
             case "diff": return RunGpuCommand(args, Diagnostics.Diff);
-            case "curve": return RunGpuCommand(args, Diagnostics.Curve);
+            case "curve": return RunGpuCommand(args, gpu => Diagnostics.Curve(gpu.Handle));
             case "layout": return RunGpuCommand(args, Diagnostics.Layout);
-            case "voltage": return RunGpuCommand(args, Diagnostics.Voltage);
-            case "clocks": return RunGpuCommand(args, Diagnostics.Clocks);
+            case "voltage": return RunGpuCommand(args, gpu => Diagnostics.Voltage(gpu.Handle));
+            case "clocks": return RunGpuCommand(args, gpu => Diagnostics.Clocks(gpu.Handle));
 
             // The diagnostics that take free-form positional arguments (`scan 117000`,
             // `raw <id> <ver> <size>`).
@@ -276,10 +276,6 @@ internal static class Cli
     }
 
     /// <summary>A GPU-bound command that validates its arguments before touching NVAPI.</summary>
-    private static int RunGpuCommand(string[] args, Action<IntPtr> run)
-        => RunGpuCommand(args, (SelectedGpu gpu) => run(gpu.Handle));
-
-    /// <summary>The same for a command that keeps a file per GPU, which the GPU's index keys.</summary>
     private static int RunGpuCommand(string[] args, Action<SelectedGpu> run)
     {
         GpuSelector gpus = GpuSelector.Parse(Args.GpuBound.Parse(args));
@@ -1008,7 +1004,8 @@ internal static class Cli
 
             Options:
               --gpu <n>|all     The GPU to act on, by index in the driver's enumeration (default 0;
-                                'status' shows it); 'all' runs the command on every GPU in turn.
+                                'status --gpu all' shows it); 'all' runs the command on every GPU in
+                                turn.
                                 (Not accepted by 'install'; 'watch' and the file exports take one
                                 index.)
               --silent          No output - and no message box - unless the run fails.

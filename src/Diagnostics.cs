@@ -25,13 +25,14 @@ internal static class Diagnostics
     /// prints it next to the compiled offsets, flagging whether they match - read-only confirmation that
     /// this build's read offsets fit the card (the same detection the status/undervolt warnings use, run
     /// on demand). The control (write) buffer carries no voltage to detect, so it points at snapshot/diff.</summary>
-    public static void Layout(IntPtr gpu)
+    public static void Layout(SelectedGpu gpu)
     {
-        if (!CurveLayout.TryDetect(gpu, out CurveLayout d))
+        if (!CurveLayout.TryDetect(gpu.Handle, out CurveLayout d))
         {
             throw new CliError(
                 "Could not find a V/F curve in the status buffer - its function id or size may differ on "
-                + "this card. Use 'probe'/'extent' to find them, then 'raw' to inspect the words.");
+                + $"this card. Use '{gpu.CommandFor("probe")}'/'{gpu.CommandFor("extent")}' to find them, "
+                + $"then '{gpu.CommandFor("raw")}' to inspect the words.");
         }
 
         Console.WriteLine(GpuTuning.BuildLine);
@@ -51,10 +52,12 @@ internal static class Diagnostics
             Console.WriteLine("  -> matches the build; the read path fits this card.");
         }
 
+        string snapshot = gpu.CommandFor("snapshot");
+        string diff = gpu.CommandFor("diff");
         Console.WriteLine($"""
 
             Control (editable deltas) buffer carries no voltage, so derive it with a write:
-              'snapshot', nudge one curve point in Afterburner, then 'diff' - the changed curveControl
+              '{snapshot}', nudge one curve point in Afterburner, then '{diff}' - the changed curveControl
               words give the stride (their spacing) and the delta offset; the run starts at control
               entry i-1 for the lowest moved status anchor i.
               Compiled: stride {NvApi.CtrlEntryStride}  delta +0x{NvApi.CtrlDeltaOffset:X2}.

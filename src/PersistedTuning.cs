@@ -49,24 +49,8 @@ internal static class PersistedTuning
         => new($"No persisted tuning is stored at {FilePath(gpuIndex)} - nothing to apply. "
                + "Re-run your tune command to persist one.");
 
-    /// <summary>Status's logon line for one GPU, given that the logon task is registered: the stored
-    /// document's capture date when it reads, or "no" when only other GPUs have one. With nothing
-    /// stored at all the task fails at the next logon, so the line names that inconsistency.</summary>
-    public static string DescribeForStatus(int gpuIndex)
-    {
-        IReadOnlyList<int> stored = StoredGpuIndexes();
-        if (stored.Count > 0 && !stored.Contains(gpuIndex))
-        {
-            return "no (no tuning persisted for this GPU).";
-        }
-
-        string document = stored.Count > 0
-            ? Describe(gpuIndex)
-            : "which is missing - re-run your tune command";
-        return $"yes - applies the persisted tuning ({document}).";
-    }
-
-    private static string Describe(int gpuIndex)
+    /// <summary>The GPU's stored document as a phrase for status: its capture date when it reads.</summary>
+    public static string Describe(int gpuIndex)
     {
         try
         {

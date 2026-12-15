@@ -340,11 +340,25 @@ internal static class Persistence
     /// <summary>The status rendering of the registered task's command. The apply-persisted form is
     /// the one this build registers — its arguments name no tuning, so the GPU's stored file is
     /// described instead; any other registration (a hand-edited task, another tool's under our name) is
-    /// framed and shown as its raw arguments.</summary>
+    /// framed and shown as its raw arguments. With nothing stored for any GPU the task fails at the
+    /// next logon, so the line names that inconsistency rather than a plain "no".</summary>
     private static string DescribeTaskCommand(string arguments, int gpuIndex)
-        => arguments.Contains(ApplyPersistedFlag)
-            ? PersistedTuning.DescribeForStatus(gpuIndex)
-            : $"yes (task '{TaskName}') - runs: {arguments}";
+    {
+        if (!arguments.Contains(ApplyPersistedFlag))
+        {
+            return $"yes (task '{TaskName}') - runs: {arguments}";
+        }
+
+        IReadOnlyList<int> stored = PersistedTuning.StoredGpuIndexes();
+        if (stored.Count == 0)
+        {
+            return "yes - applies the persisted tuning (which is missing - re-run your tune command).";
+        }
+
+        return stored.Contains(gpuIndex)
+            ? $"yes - applies the persisted tuning ({PersistedTuning.Describe(gpuIndex)})."
+            : "no (no tuning persisted for this GPU).";
+    }
 
     /// <summary>The &lt;Arguments&gt; of the task's exec action from schtasks' XML export, or null when
     /// the XML holds none (a hand-edited or foreign registration).</summary>
