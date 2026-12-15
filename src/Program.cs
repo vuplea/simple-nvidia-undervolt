@@ -392,7 +392,7 @@ internal static class Cli
     {
         // The Task Scheduler query spawns a slow child process and is independent of the GPU reads -
         // run it alongside them.
-        Task<string> startupTask = Task.Run(Persistence.DescribeStartupTask);
+        Task<string> startupTask = Task.Run(() => Persistence.DescribeStartupTask(gpu.Index));
         var tuning = TuningSnapshot.Read(gpu.Handle);
         Console.WriteLine(gpu.Label);
         Console.WriteLine($"  Core curve offset: {tuning.DescribeCoreCurve()}");

@@ -49,21 +49,21 @@ internal static class PersistedTuning
         => new($"No persisted tuning is stored at {FilePath(gpuIndex)} - nothing to apply. "
                + "Re-run your tune command to persist one.");
 
-    /// <summary>One phrase for status's logon line: each stored document's capture date when it
-    /// reads, else the inconsistency — an apply-persisted task with nothing to apply fails at the
-    /// next logon, and status must say so rather than "yes". GPUs are named only past the
-    /// single-GPU case.</summary>
-    public static string DescribeForStatus()
+    /// <summary>Status's logon line for one GPU, given that the logon task is registered: the stored
+    /// document's capture date when it reads, or "no" when only other GPUs have one. With nothing
+    /// stored at all the task fails at the next logon, so the line names that inconsistency.</summary>
+    public static string DescribeForStatus(int gpuIndex)
     {
         IReadOnlyList<int> stored = StoredGpuIndexes();
-        if (stored.Count == 0)
+        if (stored.Count > 0 && !stored.Contains(gpuIndex))
         {
-            return "which is missing - re-run your tune command";
+            return "no (no tuning persisted for this GPU).";
         }
 
-        return stored is [0]
-            ? Describe(0)
-            : string.Join("; ", stored.Select(index => $"GPU {index}: {Describe(index)}"));
+        string document = stored.Count > 0
+            ? Describe(gpuIndex)
+            : "which is missing - re-run your tune command";
+        return $"yes - applies the persisted tuning ({document}).";
     }
 
     private static string Describe(int gpuIndex)

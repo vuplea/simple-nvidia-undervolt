@@ -306,10 +306,10 @@ internal static class Persistence
     /// unattended and already elevated: don't re-persist, show only failures.</summary>
     private static readonly string[] StartupFixedArgs = { "--no-persist", "--silent" };
 
-    /// <summary>One status line for the logon re-apply: the registered task's arguments (the command it
-    /// will run), or "no" when nothing is persisted. Read-only. A Task Scheduler query that fails reads
-    /// as unknown rather than as "not registered".</summary>
-    public static string DescribeStartupTask()
+    /// <summary>One status line for a GPU's logon re-apply: what the registered task applies to it, or
+    /// "no" when nothing is persisted. Read-only. A Task Scheduler query that fails reads as unknown
+    /// rather than as "not registered".</summary>
+    public static string DescribeStartupTask(int gpuIndex)
     {
         try
         {
@@ -317,7 +317,7 @@ internal static class Persistence
             if (exitCode == 0)
             {
                 return ParseTaskArguments(xml) is { } arguments
-                    ? DescribeTaskCommand(arguments)
+                    ? DescribeTaskCommand(arguments, gpuIndex)
                     : $"yes (task '{TaskName}'), but its command couldn't be read from the registration.";
             }
 
@@ -338,12 +338,12 @@ internal static class Persistence
     }
 
     /// <summary>The status rendering of the registered task's command. The apply-persisted form is
-    /// the one this build registers — its arguments name no tuning, so the stored file's description
-    /// stands in; any other registration (a hand-edited task, another tool's under our name) is
+    /// the one this build registers — its arguments name no tuning, so the GPU's stored file is
+    /// described instead; any other registration (a hand-edited task, another tool's under our name) is
     /// framed and shown as its raw arguments.</summary>
-    private static string DescribeTaskCommand(string arguments)
+    private static string DescribeTaskCommand(string arguments, int gpuIndex)
         => arguments.Contains(ApplyPersistedFlag)
-            ? $"yes - applies the persisted tuning ({PersistedTuning.DescribeForStatus()})."
+            ? PersistedTuning.DescribeForStatus(gpuIndex)
             : $"yes (task '{TaskName}') - runs: {arguments}";
 
     /// <summary>The &lt;Arguments&gt; of the task's exec action from schtasks' XML export, or null when
