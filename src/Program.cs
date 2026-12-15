@@ -452,7 +452,7 @@ internal static class Cli
         }
 
         log.Add(TuningDocuments.WriteFile(path, TuningDocuments.Render(doc), "the applied tuning")
-                + " Re-apply it with 'tune --in-tuning-file'.");
+                + $" Re-apply it with '{gpu.CommandFor("tune")} --in-tuning-file'.");
         return log;
     }
 
@@ -528,7 +528,8 @@ internal static class Cli
         WarnIfNotElevated();
 
         ReferenceCurveDoc doc = inFile is null ? CaptureReference(gpu, outFile) : ImportReference(gpu, inFile);
-        Console.WriteLine("  Tuning now plans from this curve; re-run 'set-reference-curve' to refresh it.");
+        Console.WriteLine("  Tuning now plans from this curve; "
+                          + $"re-run '{gpu.CommandFor("set-reference-curve")}' to refresh it.");
 
         if (outFile is not null)
         {
@@ -543,7 +544,7 @@ internal static class Cli
         // back, and a later step throwing must not be how the user finds out - it would report the
         // save or identity error alone and never mention the tuning it lost.
         GpuIdentity identity = GpuIdentity.Read(gpu.Handle);
-        GpuTuning.ReferenceCapture capture = GpuTuning.CaptureStockForReference(gpu.Handle);
+        GpuTuning.ReferenceCapture capture = GpuTuning.CaptureStockForReference(gpu);
         PrintIndented(capture.Log);
 
         ReferenceCurveDoc doc;
@@ -674,7 +675,7 @@ internal static class Cli
             else
             {
                 stock = request.DryRun
-                    ? GpuTuning.RecoverStockReadOnly(gpu.Handle)
+                    ? GpuTuning.RecoverStockReadOnly(gpu)
                     : GpuTuning.ResetAndReadStock(gpu.Handle);
             }
 
@@ -706,7 +707,7 @@ internal static class Cli
         {
             PrintIndented(request.DryRun
                 ? GpuTuning.DescribePlan(plan, targetMhz)
-                : GpuTuning.Apply(gpu.Handle, plan, planStock!, targetMhz, memory?.DeltaKhz, referenceBaseline));
+                : GpuTuning.Apply(gpu, plan, planStock!, targetMhz, memory?.DeltaKhz, referenceBaseline));
         }
         else if (memory is { } mem)
         {
@@ -762,7 +763,7 @@ internal static class Cli
             PrintIndented(Shortcut.MarkActive(liveLnk));
         }
 
-        FinishRealRun(gpu.Index, request, RunDoc);
+        FinishRealRun(gpu, request, RunDoc);
     }
 
     private static void PrintRunHeader(SelectedGpu gpu, TuneRequest request)
@@ -784,16 +785,16 @@ internal static class Cli
     /// <summary>A real run's shared tail — persist, export, sign off — for the planned and replay
     /// paths alike. <paramref name="doc"/> is a factory so a run that neither persists nor exports
     /// never builds the document.</summary>
-    private static void FinishRealRun(int gpuIndex, TuneRequest request, Func<TuningDoc> doc)
+    private static void FinishRealRun(SelectedGpu gpu, TuneRequest request, Func<TuningDoc> doc)
     {
         if (request.Persist)
         {
-            PersistTuning(doc(), gpuIndex);
+            PersistTuning(doc(), gpu.Index);
         }
 
         ExportTuningFile(request, doc);
 
-        string clear = GpuSelector.CommandFor("clear", gpuIndex);
+        string clear = gpu.CommandFor("clear");
         Console.WriteLine();
         Console.WriteLine(request.Persist
             ? $"Done. Use '{clear}' to restore stock and stop re-applying at logon."
@@ -885,15 +886,15 @@ internal static class Cli
             // entries, the offset derivation - read-only, like the rest of the dry run. A real run
             // re-resolves against the clean post-reset read inside ApplyExact.
             TuningDocuments.ResolveCurveOffsetsKhz(doc, live,
-                () => reference.Curve ?? GpuTuning.RecoverStockReadOnly(gpu.Handle), what);
+                () => reference.Curve ?? GpuTuning.RecoverStockReadOnly(gpu), what);
             Console.WriteLine("  [dry run] Would reset to stock and write these offsets.");
             ExportTuningFile(request, () => doc);
             return;
         }
 
         WarnIfNotElevated();
-        PrintIndented(GpuTuning.ApplyExact(gpu.Handle, doc, reference.Curve, live, what));
-        FinishRealRun(gpu.Index, request, () => doc);
+        PrintIndented(GpuTuning.ApplyExact(gpu, doc, reference.Curve, live, what));
+        FinishRealRun(gpu, request, () => doc);
     }
 
     /// <summary>The document's tuning, summarized before the apply the way status renders an

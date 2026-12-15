@@ -235,7 +235,7 @@ internal static class Diagnostics
 
         Console.WriteLine($"Snapshot ({buffers.Count} buffers) written to {path}");
         Console.WriteLine("Now change a setting in Afterburner, click Apply, then run: simple-nvidia-undervolt "
-                          + GpuSelector.CommandFor("diff", gpu.Index));
+                          + gpu.CommandFor("diff"));
     }
 
     /// <summary>Compares the current buffers against the GPU's last snapshot and prints changed words.</summary>
@@ -245,7 +245,7 @@ internal static class Diagnostics
         if (!File.Exists(path))
         {
             throw new CliError("No snapshot found. Run 'simple-nvidia-undervolt "
-                               + $"{GpuSelector.CommandFor("snapshot", gpu.Index)}' first.");
+                               + $"{gpu.CommandFor("snapshot")}' first.");
         }
 
         var baseline = new Dictionary<string, byte[]>();

@@ -37,10 +37,10 @@ internal static class ReferenceCurve
         return state switch
         {
             State.Usable => new(saved!.Curve, $"Planning from the reference curve ({Describe(saved)})."),
-            State.None => new(null, "Tip: run 'set-reference-curve' once (GPU idle and cool) to make "
-                                    + "tuning reproducible across temperatures."),
+            State.None => new(null, $"Tip: run '{gpu.CommandFor("set-reference-curve")}' once (GPU idle "
+                                    + "and cool) to make tuning reproducible across temperatures."),
             _ => new(null, $"Warning: {Complaint(state)} - using live curve read; "
-                           + "re-run 'set-reference-curve'."),
+                           + $"re-run '{gpu.CommandFor("set-reference-curve")}'."),
         };
     }
 
@@ -50,9 +50,9 @@ internal static class ReferenceCurve
         var (state, saved) = Evaluate(gpu);
         return state switch
         {
-            State.None => "none (run 'set-reference-curve' for temperature-reproducible tuning)",
+            State.None => $"none (run '{gpu.CommandFor("set-reference-curve")}' for temperature-reproducible tuning)",
             State.Usable => Describe(saved!),
-            _ => $"unusable - {Complaint(state)}; re-run 'set-reference-curve'",
+            _ => $"unusable - {Complaint(state)}; re-run '{gpu.CommandFor("set-reference-curve")}'",
         };
     }
 

@@ -103,4 +103,7 @@ internal readonly record struct SelectedGpu(IntPtr Handle, int Index, int Count)
     /// <summary>The card's name for headers, with its index once the machine has more than one GPU.</summary>
     public string Label
         => Count > 1 ? $"{NvApi.SafeFullName(Handle)} (GPU {Index} of {Count})" : NvApi.SafeFullName(Handle);
+
+    /// <summary>A command as typed to run on this GPU (see <see cref="GpuSelector.CommandFor"/>).</summary>
+    public string CommandFor(string command) => GpuSelector.CommandFor(command, Index);
 }

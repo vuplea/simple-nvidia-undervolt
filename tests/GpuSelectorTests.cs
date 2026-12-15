@@ -65,8 +65,8 @@ public class GpuSelectorTests
     [Fact]
     public void CommandFor_IsBareForGpuZero_AndCarriesTheFlagForTheOthers()
     {
-        Assert.Equal("clear", GpuSelector.CommandFor("clear", 0));
-        Assert.Equal("clear --gpu 1", GpuSelector.CommandFor("clear", 1));
+        Assert.Equal("clear", new SelectedGpu(IntPtr.Zero, Index: 0, Count: 2).CommandFor("clear"));
+        Assert.Equal("clear --gpu 1", new SelectedGpu(IntPtr.Zero, Index: 1, Count: 2).CommandFor("clear"));
     }
 
     [Fact]

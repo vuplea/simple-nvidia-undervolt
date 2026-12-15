@@ -460,8 +460,8 @@ internal static class TuningDocuments
             {
                 throw new CliError($"{what} sets an absolute clock at the {entry.Mv} mV anchor, "
                     + "but the stock clock there currently reads at the idle floor, so the "
-                    + "offset to write can't be derived - retry with the card awake, or save a "
-                    + "reference curve first (set-reference-curve).");
+                    + "offset to write can't be derived - retry with the card awake, or save "
+                    + "this GPU's reference curve first (set-reference-curve).");
             }
             else
             {

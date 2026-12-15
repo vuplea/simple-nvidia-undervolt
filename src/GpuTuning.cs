@@ -104,15 +104,15 @@ internal static class GpuTuning
     /// shift, smoothing around the flatten's cliff), so the recovery can stay distorted for as long as
     /// the tuning is active — that is diagnosed as such rather than polled as if it were a brief
     /// transition. An untuned card's unreadable read is the usual transition and is ridden out.</summary>
-    public static IReadOnlyList<(int Mv, int Mhz)> RecoverStockReadOnly(IntPtr gpu)
+    public static IReadOnlyList<(int Mv, int Mhz)> RecoverStockReadOnly(SelectedGpu gpu)
     {
-        IReadOnlyList<(int Mv, int Mhz)> curve = NvApi.GetVfCurve(gpu);
+        IReadOnlyList<(int Mv, int Mhz)> curve = NvApi.GetVfCurve(gpu.Handle);
         if (!CurveVoltsPlausible(curve))
         {
-            throw UnrecognizedCurveError(gpu, "compute the plan");
+            throw UnrecognizedCurveError(gpu.Handle, "compute the plan");
         }
 
-        int[] deltas = NvApi.GetCurveFreqDeltasKhz(gpu, curve.Count);
+        int[] deltas = NvApi.GetCurveFreqDeltasKhz(gpu.Handle, curve.Count);
         IReadOnlyList<(int Mv, int Mhz)> stock = SubtractDeltas(curve, deltas);
         if (CurveFreqsReadable(stock))
         {
@@ -123,11 +123,12 @@ internal static class GpuTuning
         {
             throw new CliError($"The V/F curve {TransientReadMarker}: a curve tuning is applied and "
                 + "the driver re-shapes the effective curve around it, which can distort the "
-                + "recovered stock curve for as long as the tuning is active. Run 'clear' first, or "
-                + "drop --dry-run (a real run resets to stock before planning).");
+                + "recovered stock curve for as long as the tuning is active. "
+                + $"Run '{gpu.CommandFor("clear")}' first, or drop --dry-run "
+                + "(a real run resets to stock before planning).");
         }
 
-        return ReadUntilFreqsReadable(gpu);
+        return ReadUntilFreqsReadable(gpu.Handle);
     }
 
     /// <summary>The result of a <c>set-reference-curve</c> capture: the stock curve, the log of what was
@@ -146,15 +147,15 @@ internal static class GpuTuning
     /// back after (<see cref="AppliedTuning"/>; the reset leaves foreign knobs at stock, as
     /// documented there). A capture that fails restores the tuning and throws; a restore that
     /// fails falls back to stock rather than leave a partial tuning behind.</summary>
-    public static ReferenceCapture CaptureStockForReference(IntPtr gpu)
+    public static ReferenceCapture CaptureStockForReference(SelectedGpu gpu)
     {
-        IReadOnlyList<(int Mv, int Mhz)> curve = NvApi.GetVfCurve(gpu);
+        IReadOnlyList<(int Mv, int Mhz)> curve = NvApi.GetVfCurve(gpu.Handle);
         if (!CurveVoltsPlausible(curve))
         {
-            throw UnrecognizedCurveError(gpu, "save a reference curve");
+            throw UnrecognizedCurveError(gpu.Handle, "save a reference curve");
         }
 
-        AppliedTuning applied = AppliedTuning.Read(gpu);
+        AppliedTuning applied = AppliedTuning.Read(gpu.Handle);
         var log = new List<string>
         {
             applied.IsStock
@@ -167,8 +168,8 @@ internal static class GpuTuning
         {
             // The reset is inside the guard: it writes three knobs, so one the driver rejects
             // half-way leaves a partial tuning that must be put back like any other failure.
-            Clear(gpu);
-            stock = ReadStockOrThrow(gpu);
+            Clear(gpu.Handle);
+            stock = ReadStockOrThrow(gpu.Handle);
         }
         catch (Exception primary) when (!applied.IsStock)
         {
@@ -201,19 +202,19 @@ internal static class GpuTuning
     /// the card is left holding otherwise. A failed restore falls back to a reset — stock is the safe
     /// known state — and says whether even that landed, since the caller tells the user what state
     /// the GPU is in and must not claim a reset that didn't happen.</summary>
-    private static string? TryRestore(IntPtr gpu, AppliedTuning applied)
+    private static string? TryRestore(SelectedGpu gpu, AppliedTuning applied)
     {
         try
         {
-            applied.Restore(gpu);
+            applied.Restore(gpu.Handle);
             return null;
         }
         catch (Exception ex)
         {
             string failure = $"restoring the previous tuning failed ({ex.Message})";
-            return TryClear(gpu) is { } clearFailure
+            return TryClear(gpu.Handle) is { } clearFailure
                 ? $"{failure}, and the reset to stock also failed ({clearFailure}) - the GPU may "
-                  + "hold a partial tuning; run 'clear'"
+                  + $"hold a partial tuning; run '{gpu.CommandFor("clear")}'"
                 : $"{failure} - the GPU is reset to stock";
         }
     }
@@ -311,31 +312,31 @@ internal static class GpuTuning
     /// adjustment — made at this run's thermal slice — is what persistence stores and the logon
     /// replay reproduces.
     /// </summary>
-    public static IReadOnlyList<string> Apply(IntPtr gpu, CurvePlan plan,
+    public static IReadOnlyList<string> Apply(SelectedGpu gpu, CurvePlan plan,
         IReadOnlyList<(int Mv, int Mhz)> planStock, int? targetMhz, int? memoryDeltaKhz,
         IReadOnlyList<(int Mv, int Mhz)>? referenceBaseline = null)
     {
         if (memoryDeltaKhz is { } delta)
         {
-            NvApi.SetPstate0Offsets(gpu, graphicsDeltaKhz: 0, memoryDeltaKhz: delta, coreVoltageDeltaUv: 0);
+            NvApi.SetPstate0Offsets(gpu.Handle, graphicsDeltaKhz: 0, memoryDeltaKhz: delta, coreVoltageDeltaUv: 0);
         }
 
         CurveRefinement.Outcome? refined = null;
         try
         {
-            NvApi.SetCurveFreqDeltasKhz(gpu, plan.DeltasKhz);
+            NvApi.SetCurveFreqDeltasKhz(gpu.Handle, plan.DeltasKhz);
 
             // The refinement needs readable read-backs to judge probes; a curve legitimately
             // flattened below the boost floor never reads clean, so it goes straight to the plain
             // confirmation instead of probing blind.
             if (plan.FlatMhz >= NvApi.MinBoostClockKhz / 1000)
             {
-                IReadOnlyList<(int Mv, int Mhz)> planReadBack = ReadUntilFreqsReadable(gpu);
+                IReadOnlyList<(int Mv, int Mhz)> planReadBack = ReadUntilFreqsReadable(gpu.Handle);
                 refined = CurveRefinement.Refine(
                     probe =>
                     {
-                        NvApi.SetCurveFreqDeltasKhz(gpu, probe);
-                        return ReadUntilFreqsReadable(gpu);
+                        NvApi.SetCurveFreqDeltasKhz(gpu.Handle, probe);
+                        return ReadUntilFreqsReadable(gpu.Handle);
                     },
                     planStock, plan, planReadBack);
             }
@@ -345,7 +346,7 @@ internal static class GpuTuning
             // Don't leave a partial apply behind: the memory offset is already live, and without the
             // cap it isn't the tuning that was asked for. The revert is best-effort - the write's own
             // error is the one to surface.
-            TryClear(gpu);
+            TryClear(gpu.Handle);
             throw;
         }
 
@@ -383,7 +384,7 @@ internal static class GpuTuning
     /// provably didn't land reverting to stock and throwing. A document with no tuned anchors is
     /// the memory-only tuning and applies as one, with no curve baseline to read or verify.
     /// </summary>
-    public static IReadOnlyList<string> ApplyExact(IntPtr gpu, TuningDoc doc,
+    public static IReadOnlyList<string> ApplyExact(SelectedGpu gpu, TuningDoc doc,
         IReadOnlyList<(int Mv, int Mhz)>? referenceStock, IReadOnlyList<(int Mv, int Mhz)> live,
         string what)
     {
@@ -396,22 +397,22 @@ internal static class GpuTuning
 
         if (doc.Curve!.Length == 0)
         {
-            return ApplyMemoryOnly(gpu, doc.MemoryOffset * 1000);
+            return ApplyMemoryOnly(gpu.Handle, doc.MemoryOffset * 1000);
         }
 
-        IReadOnlyList<(int Mv, int Mhz)> baseline = ResetAndReadVerificationBaseline(gpu);
+        IReadOnlyList<(int Mv, int Mhz)> baseline = ResetAndReadVerificationBaseline(gpu.Handle);
         int[] deltasKhz = TuningDocuments.ResolveCurveOffsetsKhz(doc, baseline,
             () => referenceStock ?? baseline, what);
         var tuning = new AppliedTuning(deltasKhz, doc.MemoryOffset * 1000);
 
         try
         {
-            tuning.Restore(gpu);
+            tuning.Restore(gpu.Handle);
         }
         catch
         {
             // Don't leave a partial apply behind - the write's own error is the one to surface.
-            TryClear(gpu);
+            TryClear(gpu.Handle);
             throw;
         }
 
@@ -567,8 +568,8 @@ internal static class GpuTuning
             throw new CliError($"A {stock[k].Mv} mV cap lands within two anchors of the top of this "
                 + $"GPU's V/F curve (its highest is {stock[^1].Mv} mV), leaving no room above it to "
                 + "flatten - nothing would be capped. Cap lower: the voltage the card actually runs "
-                + "at under load is well below the curve's top (read it with 'watch' under a "
-                + "sustained load).");
+                + "at under load is well below the curve's top (read it with 'watch' on this "
+                + "GPU under a sustained load).");
         }
 
         // The settle voltage is one boost step below the flat start, floored at the cap anchor (a
@@ -846,7 +847,7 @@ internal static class GpuTuning
     /// A write that provably didn't land reverts to stock and throws rather than reporting a cap that
     /// isn't there; a read we simply couldn't take is reported but not treated as failure.
     /// </summary>
-    private static IReadOnlyList<string> ConfirmWrite(IntPtr gpu, CurvePlan plan, int? targetMhz,
+    private static IReadOnlyList<string> ConfirmWrite(SelectedGpu gpu, CurvePlan plan, int? targetMhz,
         IReadOnlyList<(int Mv, int Mhz)>? referenceBaseline, bool refined = false)
         // A curve legitimately flattened below the boost floor can never read clean, so it takes one
         // read straight to the no-verdict path instead of waiting out the full poll window.
@@ -858,7 +859,7 @@ internal static class GpuTuning
     /// <summary>The confirmation skeleton the planned and replay writes share: read the effective
     /// curve back, judge whether the write reached it, revert-and-throw on a proven miss, and hand
     /// the verdict to <paramref name="describe"/> for the path's own report.</summary>
-    private static IReadOnlyList<string> ConfirmWrite(IntPtr gpu, IReadOnlyList<CurveChange> changes,
+    private static IReadOnlyList<string> ConfirmWrite(SelectedGpu gpu, IReadOnlyList<CurveChange> changes,
         bool pollForReadable, IReadOnlyList<(int Mv, int Mhz)>? baseline,
         Func<WriteVerification, IReadOnlyList<(int Mv, int Mhz)>, IReadOnlyList<string>> describe)
     {
@@ -921,16 +922,20 @@ internal static class GpuTuning
     /// power-state transition like the pre-write read does — a collapsed read-back yields no
     /// verdict, so polling keeps the confirmation real.</summary>
     private static (IReadOnlyList<(int Mv, int Mhz)>? Effective, IReadOnlyList<string>? Report)
-        ReadBackEffective(IntPtr gpu, bool pollForReadable)
+        ReadBackEffective(SelectedGpu gpu, bool pollForReadable)
     {
         try
         {
-            return (pollForReadable ? ReadUntilFreqsReadable(gpu) : NvApi.GetVfCurve(gpu), null);
+            return (pollForReadable ? ReadUntilFreqsReadable(gpu.Handle) : NvApi.GetVfCurve(gpu.Handle), null);
         }
         catch (Exception ex)
         {
             return (null,
-                new[] { $"Curve: unreadable, can't confirm the write ({ex.Message}); verify with 'status'." });
+                new[]
+                {
+                    $"Curve: unreadable, can't confirm the write ({ex.Message}); "
+                    + $"verify with '{gpu.CommandFor("status")}'.",
+                });
         }
     }
 
@@ -938,10 +943,10 @@ internal static class GpuTuning
     /// wrong write first: our zero-write hits the same reserved bytes the delta write did, and the
     /// real delta field was never touched, so stock is restored either way. The mismatch is the
     /// primary error - a revert that itself fails must not replace it.</summary>
-    private static CliError WriteNotReflectedError(IntPtr gpu)
+    private static CliError WriteNotReflectedError(SelectedGpu gpu)
     {
-        string reverted = TryClear(gpu) is { } clearFailure
-            ? $"the revert to stock also failed ({clearFailure}), run 'clear'"
+        string reverted = TryClear(gpu.Handle) is { } clearFailure
+            ? $"the revert to stock also failed ({clearFailure}), run '{gpu.CommandFor("clear")}'"
             : "reverted to stock";
 
         return new CliError(
