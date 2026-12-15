@@ -219,11 +219,12 @@ internal static class Diagnostics
 
     /// <summary>Saves the tuning buffers so a later <see cref="Diff"/> can reveal which words a
     /// setting change moved.</summary>
-    public static void Snapshot(IntPtr gpu)
+    public static void Snapshot(SelectedGpu gpu)
     {
-        var buffers = NvApi.ReadRawTuningBuffers(gpu);
+        var buffers = NvApi.ReadRawTuningBuffers(gpu.Handle);
+        string path = SnapshotPath(gpu.Index);
 
-        using var writer = new BinaryWriter(File.Create(SnapshotPath));
+        using var writer = new BinaryWriter(File.Create(path));
         writer.Write(buffers.Count);
         foreach (var (name, bytes) in buffers)
         {
@@ -232,20 +233,23 @@ internal static class Diagnostics
             writer.Write(bytes);
         }
 
-        Console.WriteLine($"Snapshot ({buffers.Count} buffers) written to {SnapshotPath}");
-        Console.WriteLine("Now change a setting in Afterburner, click Apply, then run: simple-nvidia-undervolt diff");
+        Console.WriteLine($"Snapshot ({buffers.Count} buffers) written to {path}");
+        Console.WriteLine("Now change a setting in Afterburner, click Apply, then run: simple-nvidia-undervolt "
+                          + GpuSelector.CommandFor("diff", gpu.Index));
     }
 
-    /// <summary>Compares the current buffers against the last snapshot and prints changed words.</summary>
-    public static void Diff(IntPtr gpu)
+    /// <summary>Compares the current buffers against the GPU's last snapshot and prints changed words.</summary>
+    public static void Diff(SelectedGpu gpu)
     {
-        if (!File.Exists(SnapshotPath))
+        string path = SnapshotPath(gpu.Index);
+        if (!File.Exists(path))
         {
-            throw new CliError("No snapshot found. Run 'simple-nvidia-undervolt snapshot' first.");
+            throw new CliError("No snapshot found. Run 'simple-nvidia-undervolt "
+                               + $"{GpuSelector.CommandFor("snapshot", gpu.Index)}' first.");
         }
 
         var baseline = new Dictionary<string, byte[]>();
-        using (var reader = new BinaryReader(File.OpenRead(SnapshotPath)))
+        using (var reader = new BinaryReader(File.OpenRead(path)))
         {
             int count = reader.ReadInt32();
             for (int i = 0; i < count; i++)
@@ -259,7 +263,7 @@ internal static class Diagnostics
         Console.WriteLine("Changed words vs snapshot");
 
         int total = 0;
-        foreach (var (name, current) in NvApi.ReadRawTuningBuffers(gpu))
+        foreach (var (name, current) in NvApi.ReadRawTuningBuffers(gpu.Handle))
         {
             if (!baseline.TryGetValue(name, out byte[]? old) || old.Length != current.Length)
             {
@@ -344,7 +348,8 @@ internal static class Diagnostics
         return new ExtentRequest(functionId, version, claimedSize);
     }
 
-    private static string SnapshotPath => Path.Combine(Path.GetTempPath(), "simple-nvidia-undervolt.snapshot");
+    private static string SnapshotPath(int gpuIndex) => Path.Combine(Path.GetTempPath(),
+        Persistence.GpuFileName("simple-nvidia-undervolt", gpuIndex, ".snapshot"));
 
     /// <summary>Parses the <c>&lt;hexFunctionId&gt; &lt;version&gt; &lt;size&gt;</c> triple the
     /// <c>raw</c> and <c>extent</c> commands share, with the bounds a raw read accepts (version at

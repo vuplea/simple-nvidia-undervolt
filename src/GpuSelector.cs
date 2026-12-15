@@ -70,7 +70,12 @@ internal sealed class GpuSelector
     /// means a persisted tuning outlived its GPU, which <c>clear</c> drops.</summary>
     public CliError MissingGpu(int index, int gpuCount)
         => new($"GPU {index} doesn't exist: {gpuCount} NVIDIA GPU(s) found (indexes 0-{gpuCount - 1})."
-               + (_fromStore ? $" Its persisted tuning is dropped with 'clear {Flag} {index}'." : string.Empty));
+               + (_fromStore ? $" Its persisted tuning is dropped with '{CommandFor("clear", index)}'." : string.Empty));
+
+    /// <summary>A command as typed to run on one GPU: bare for GPU 0, the default, and with the
+    /// flag for the others.</summary>
+    public static string CommandFor(string command, int index)
+        => index == 0 ? command : $"{command} {Flag} {index}";
 
     /// <summary>Rejects <c>all</c> alongside an option naming one output file: an export can't
     /// come from several GPUs.</summary>

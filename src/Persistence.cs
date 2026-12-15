@@ -57,10 +57,14 @@ internal static class Persistence
     /// install directory, which is what lets the elevated logon re-apply consume it.</summary>
     internal static string DataDir() => Path.Combine(InstallDir(), "data");
 
-    /// <summary>The data file holding one document kind for one GPU: the plain name for GPU 0, so
-    /// a single-GPU install never sees a suffix, and a <c>.gpuN</c> suffix for the others.</summary>
+    /// <summary>The data file holding one document kind for one GPU.</summary>
     internal static string DataFilePath(string stem, int gpuIndex)
-        => Path.Combine(DataDir(), gpuIndex == 0 ? $"{stem}.json" : $"{stem}.gpu{gpuIndex}.json");
+        => Path.Combine(DataDir(), GpuFileName(stem, gpuIndex, ".json"));
+
+    /// <summary>The name of one GPU's file: the plain name for GPU 0, so a single-GPU machine never
+    /// sees a suffix, and a <c>.gpuN</c> suffix for the others.</summary>
+    internal static string GpuFileName(string stem, int gpuIndex, string extension)
+        => gpuIndex == 0 ? stem + extension : $"{stem}.gpu{gpuIndex}{extension}";
 
     /// <summary>The GPU indexes a document kind is stored for, ascending.</summary>
     internal static IReadOnlyList<int> StoredGpuIndexes(string stem)

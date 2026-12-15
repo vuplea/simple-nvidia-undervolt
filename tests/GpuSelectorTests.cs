@@ -63,6 +63,13 @@ public class GpuSelectorTests
     }
 
     [Fact]
+    public void CommandFor_IsBareForGpuZero_AndCarriesTheFlagForTheOthers()
+    {
+        Assert.Equal("clear", GpuSelector.CommandFor("clear", 0));
+        Assert.Equal("clear --gpu 1", GpuSelector.CommandFor("clear", 1));
+    }
+
+    [Fact]
     public void Stored_CarriesThePersistedSet_WithoutAShortcutFlag()
     {
         GpuSelector selector = GpuSelector.Stored(new[] { 0, 2 });

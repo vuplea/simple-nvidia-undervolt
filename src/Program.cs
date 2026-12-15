@@ -277,6 +277,10 @@ internal static class Cli
 
     /// <summary>A GPU-bound command that validates its arguments before touching NVAPI.</summary>
     private static int RunGpuCommand(string[] args, Action<IntPtr> run)
+        => RunGpuCommand(args, (SelectedGpu gpu) => run(gpu.Handle));
+
+    /// <summary>The same for a command that keeps a file per GPU, which the GPU's index keys.</summary>
+    private static int RunGpuCommand(string[] args, Action<SelectedGpu> run)
     {
         GpuSelector gpus = GpuSelector.Parse(Args.GpuBound.Parse(args));
         OnSelectedGpus(gpus, Labelled(gpus, run));
@@ -291,13 +295,13 @@ internal static class Cli
         Args.Parsed parsed = Args.GpuBound.ParseWithPositionals(args);
         T value = parse(parsed.Positionals);
         GpuSelector gpus = GpuSelector.Parse(parsed);
-        OnSelectedGpus(gpus, Labelled(gpus, gpu => run(gpu, value)));
+        OnSelectedGpus(gpus, Labelled(gpus, gpu => run(gpu.Handle, value)));
         return 0;
     }
 
     /// <summary>A diagnostics run, which prints no header of its own: under 'all', each block is
     /// titled with its GPU so identical cards' dumps stay attributable.</summary>
-    private static Action<SelectedGpu> Labelled(GpuSelector gpus, Action<IntPtr> run)
+    private static Action<SelectedGpu> Labelled(GpuSelector gpus, Action<SelectedGpu> run)
         => gpu =>
         {
             if (gpus.IsAll)
@@ -305,7 +309,7 @@ internal static class Cli
                 Console.WriteLine($"{gpu.Label}:");
             }
 
-            run(gpu.Handle);
+            run(gpu);
         };
 
     /// <summary>Initializes NVAPI, runs <paramref name="run"/> against each selected GPU in index
@@ -789,10 +793,11 @@ internal static class Cli
 
         ExportTuningFile(request, doc);
 
+        string clear = GpuSelector.CommandFor("clear", gpuIndex);
         Console.WriteLine();
         Console.WriteLine(request.Persist
-            ? "Done. Use 'clear' to restore stock and stop re-applying at logon."
-            : "Done (not persisted). Use 'clear' to restore stock; omit --no-persist to re-apply at logon.");
+            ? $"Done. Use '{clear}' to restore stock and stop re-applying at logon."
+            : $"Done (not persisted). Use '{clear}' to restore stock; omit --no-persist to re-apply at logon.");
     }
 
     /// <summary>Persists a GPU's tuning document for the logon re-apply: installs the app, stores
